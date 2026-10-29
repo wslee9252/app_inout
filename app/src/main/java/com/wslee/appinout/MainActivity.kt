@@ -6,6 +6,11 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -57,6 +62,9 @@ class MainActivity : Activity() {
             startActivity(Intent.createChooser(send, "기록 공유"))
         }
 
+        findViewById<Button>(R.id.btn_mail).setOnClickListener { confirmAndSendMail() }
+        findViewById<Button>(R.id.btn_mail_settings).setOnClickListener { showMailSettings(null) }
+
         findViewById<Button>(R.id.btn_open).setOnClickListener {
             val uri = AttendanceLog.findOwnFile(this)
             if (uri == null) {
@@ -97,6 +105,88 @@ class MainActivity : Activity() {
                 .setNegativeButton("취소", null)
                 .show()
         }
+    }
+
+    // ---------- 메일 발송 ----------
+
+    private fun confirmAndSendMail() {
+        val settings = MailSender.load(this)
+        if (!settings.complete) {
+            showMailSettings { confirmAndSendMail() }
+            return
+        }
+        val data = AttendanceLog.lastDays(this, 5)
+        if (data == null) {
+            Toast.makeText(this, "보낼 기록이 없습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val (body, start, end) = data
+        val md = { d: String -> d.substring(5).replace("-", "/") } // yyyy-MM-dd -> MM/dd
+        val subject = "출퇴근 기록 (${md(start)} ~ ${md(end)})"
+        AlertDialog.Builder(this)
+            .setTitle("메일 발송")
+            .setMessage("받는 사람 : ${settings.to}\n제목 : $subject\n\n보낼까요?")
+            .setPositiveButton("보내기") { _, _ -> sendMail(settings, subject, body) }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun sendMail(settings: MailSender.Settings, subject: String, body: String) {
+        val button = findViewById<Button>(R.id.btn_mail)
+        button.isEnabled = false
+        button.text = "보내는 중..."
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            val r = MailSender.send(settings, subject, body)
+            main.post {
+                button.isEnabled = true
+                button.text = "메일 발송 (최근 5일)"
+                if (isFinishing) return@post
+                AlertDialog.Builder(this)
+                    .setTitle(if (r.ok) "✅ 발송 완료" else "발송 실패")
+                    .setMessage(r.message)
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun showMailSettings(onSaved: (() -> Unit)?) {
+        val cur = MailSender.load(this)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        fun field(hint: String, value: String, type: Int) = EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            inputType = type
+            setSingleLine()
+        }
+        val from = field("보내는 Gmail 주소", cur.from,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val pw = field("Gmail 앱 비밀번호 (16자리)", cur.appPassword,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val to = field("받는 회사 메일 주소", cur.to,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(from); addView(pw); addView(to)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("메일 설정")
+            .setMessage("앱 비밀번호는 Google 계정 > 보안 > 2단계 인증 > 앱 비밀번호에서 만들 수 있습니다. 입력값은 이 휴대폰에만 저장됩니다.")
+            .setView(box)
+            .setPositiveButton("저장") { _, _ ->
+                val s = MailSender.Settings(from.text.toString(), pw.text.toString(), to.text.toString())
+                MailSender.save(this, s)
+                if (MailSender.load(this).complete) {
+                    Toast.makeText(this, "메일 설정을 저장했습니다.", Toast.LENGTH_SHORT).show()
+                    onSaved?.invoke()
+                } else {
+                    Toast.makeText(this, "세 항목을 모두 입력해 주세요.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
     }
 
     /** 상태바/내비게이션바에 내용이 가려지지 않도록 여백 추가 (Android 15 전체화면 대응) */

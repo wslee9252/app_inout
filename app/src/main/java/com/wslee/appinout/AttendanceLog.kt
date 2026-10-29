@@ -327,6 +327,27 @@ object AttendanceLog {
         return Result(true, "${dateFmt.format(now)} $label 로 기록했습니다.")
     }
 
+    /**
+     * 기록이 있는 마지막 n개 날짜(휴가·반차일 포함)의 내용과 기간.
+     * 반환: (본문, 시작 날짜 yyyy-MM-dd, 끝 날짜 yyyy-MM-dd) — 기록이 없으면 null
+     */
+    fun lastDays(context: Context, n: Int): Triple<String, String, String>? {
+        val blocks = mutableListOf<Pair<String, MutableList<String>>>()
+        for (line in read(context).lines()) {
+            val d = DATE_LINE.find(line)
+            if (d != null) {
+                blocks.add(Pair(d.groupValues[1], mutableListOf(line.trimEnd())))
+            } else if (blocks.isNotEmpty() && line.isNotBlank()) {
+                blocks.last().second.add(line.trimEnd())
+            }
+        }
+        if (blocks.isEmpty()) return null
+        val dates = blocks.map { it.first }.distinct().takeLast(n).toSet()
+        val picked = blocks.filter { it.first in dates }
+        val body = picked.joinToString("\n\n") { it.second.joinToString("\n") }
+        return Triple(body, picked.first().first, picked.last().first)
+    }
+
     fun todayLabel(): String = dateFmt.format(Date())
 
     private fun appendBlock(content: String, now: Date, firstLine: String?, dateSuffix: String? = null): String {
