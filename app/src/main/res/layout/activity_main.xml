@@ -96,7 +96,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="2"
-            android:text="메일 발송 (최근 5일)" />
+            android:text="메일 발송 (최근 6일)" />
         <Button
             android:id="@+id/btn_mail_settings"
             android:layout_width="0dp"

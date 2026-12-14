@@ -115,7 +115,7 @@ class MainActivity : Activity() {
             showMailSettings { confirmAndSendMail() }
             return
         }
-        val data = AttendanceLog.lastDays(this, 5)
+        val data = AttendanceLog.lastDays(this, 6)
         if (data == null) {
             Toast.makeText(this, "보낼 기록이 없습니다.", Toast.LENGTH_SHORT).show()
             return
@@ -140,7 +140,7 @@ class MainActivity : Activity() {
             val r = MailSender.send(settings, subject, body)
             main.post {
                 button.isEnabled = true
-                button.text = "메일 발송 (최근 5일)"
+                button.text = "메일 발송 (최근 6일)"
                 if (isFinishing) return@post
                 AlertDialog.Builder(this)
                     .setTitle(if (r.ok) "✅ 발송 완료" else "발송 실패")
