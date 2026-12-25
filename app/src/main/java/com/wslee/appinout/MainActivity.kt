@@ -45,6 +45,25 @@ class MainActivity : Activity() {
             pickTime(target.first, target.second) { h, m -> AttendanceLog.editClockOut(this, h, m) }
         }
 
+        findViewById<Button>(R.id.btn_delete_in).setOnClickListener {
+            val target = AttendanceLog.lastOpenClockIn(this)
+            if (target == null) {
+                Toast.makeText(this, "삭제할 출근 기록이 없습니다.\n(퇴근까지 기록된 출근은 삭제할 수 없습니다)", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val time = String.format("%02d:%02d", target.second / 60, target.second % 60)
+            AlertDialog.Builder(this)
+                .setTitle("마지막 출근 삭제")
+                .setMessage("${target.first}\n출근 : $time\n\n이 출근 기록을 삭제할까요?")
+                .setPositiveButton("삭제") { _, _ ->
+                    val r = AttendanceLog.deleteLastClockIn(this)
+                    Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+
         bindLeave(R.id.btn_leave_full, AttendanceLog.LEAVE_FULL)
         bindLeave(R.id.btn_leave_am, AttendanceLog.LEAVE_AM)
         bindLeave(R.id.btn_leave_pm, AttendanceLog.LEAVE_PM)

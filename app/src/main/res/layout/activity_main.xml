@@ -42,6 +42,13 @@
             android:text="퇴근 시간 수정" />
     </LinearLayout>
 
+    <Button
+        android:id="@+id/btn_delete_in"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="마지막 출근 삭제 (잘못 눌렀을 때)"
+        android:textSize="13sp" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

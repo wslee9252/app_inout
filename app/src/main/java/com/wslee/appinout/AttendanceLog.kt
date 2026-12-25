@@ -151,6 +151,12 @@ object AttendanceLog {
         if (t.leave in FULL_DAY_LEAVES) {
             return Result(false, "오늘은 ${t.leave}로 기록되어 있습니다.")
         }
+        if (t.hasClockIn) {
+            return Result(false, "오늘은 이미 출퇴근 기록이 있습니다.")
+        }
+        if (isWeekend(now)) {
+            return Result(false, "주말에는 출근을 기록할 수 없습니다.")
+        }
         val newContent = if (t.lastBlockIsToday && !t.lastBlockHasIn) {
             // 반차 등으로 오늘 날짜 줄만 있는 경우 그 아래에 출근 추가
             content.trimEnd() + "\n" + inLine(nowMin) + "\n"
@@ -159,6 +165,51 @@ object AttendanceLog {
         }
         write(context, newContent)
         return Result(true, "✅ 출근완료\n${dateFmt.format(now)} ${hhmm(nowMin)}")
+    }
+
+    private fun isWeekend(now: Date): Boolean {
+        val dow = Calendar.getInstance().apply { time = now }.get(Calendar.DAY_OF_WEEK)
+        return dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
+    }
+
+    // ---------- 마지막 출근 삭제 (잘못 누른 경우) ----------
+
+    /** 삭제 대상 안내: (날짜 줄, 출근 시각) — 퇴근 전인 마지막 출근이 없으면 null */
+    fun lastOpenClockIn(context: Context): Pair<String, Int>? {
+        val rec = records(read(context).lines()).lastOrNull() ?: return null
+        if (rec.outIdx >= 0) return null
+        return Pair(rec.dateLine, rec.inMin)
+    }
+
+    /** 가장 마지막 출근 기록을 지운다. 퇴근까지 기록된 출근은 지우지 않는다. */
+    fun deleteLastClockIn(context: Context): Result {
+        val lines = read(context).lines().toMutableList()
+        val rec = records(lines).lastOrNull() ?: return Result(false, "삭제할 출근 기록이 없습니다.")
+        if (rec.outIdx >= 0) {
+            return Result(false, "마지막 출근은 이미 퇴근까지 기록되어 있어 삭제할 수 없습니다.")
+        }
+        lines.removeAt(rec.inIdx)
+
+        // 날짜 줄만 남았고 휴가/반차 표기도 없으면 날짜 줄도 지운다
+        val dateIdx = (rec.inIdx - 1 downTo 0).firstOrNull { DATE_LINE.containsMatchIn(lines[it]) }
+        if (dateIdx != null) {
+            var end = dateIdx + 1
+            while (end < lines.size && !DATE_LINE.containsMatchIn(lines[end])) end++
+            val blockEmpty = (dateIdx + 1 until end).all { lines[it].isBlank() }
+            val hasLeave = ALL_LEAVES.any { lines[dateIdx].contains(it) }
+            if (blockEmpty && !hasLeave) {
+                for (i in end - 1 downTo dateIdx) lines.removeAt(i)
+                // 앞쪽 빈 줄 정리
+                var i = dateIdx - 1
+                while (i >= 0 && i < lines.size && lines[i].isBlank() &&
+                    (i + 1 >= lines.size || lines[i + 1].isBlank() || i == lines.lastIndex)) {
+                    lines.removeAt(i); i--
+                }
+            }
+        }
+        val text = lines.joinToString("\n").trimEnd()
+        write(context, if (text.isEmpty()) "" else text + "\n")
+        return Result(true, "출근 기록(${rec.dateLine} ${hhmm(rec.inMin)})을 삭제했습니다.")
     }
 
     // ---------- 출근/퇴근 시간 수정 (가장 최근 기록 대상) ----------
@@ -232,6 +283,7 @@ object AttendanceLog {
         if (rec == null) {
             val t = analyze(lines, today)
             if (t.leave in FULL_DAY_LEAVES) return Result(false, "오늘은 ${t.leave}로 기록되어 있습니다.")
+            if (isWeekend(now)) return Result(false, "주말에는 출근을 기록할 수 없습니다.")
             if (inMin > nowMin) return Result(false, "현재 시각보다 늦은 출근 시간은 입력할 수 없습니다.")
             val newContent = if (t.lastBlockIsToday && !t.lastBlockHasIn) {
                 content.trimEnd() + "\n" + inLine(inMin) + "\n"
