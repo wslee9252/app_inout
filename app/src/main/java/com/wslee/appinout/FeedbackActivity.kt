@@ -22,8 +22,10 @@ class FeedbackActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 화면 회전 등으로 다시 만들어질 때 중복 기록 방지
+        // 기록은 위젯 리시버가 이미 남겼고, 이 화면은 결과만 보여준다.
+        // (구버전 위젯 버튼이 직접 이 화면을 부른 경우에만 여기서 기록)
         val result = savedInstanceState?.getString(KEY_MSG)?.let { AttendanceLog.Result(true, it) }
+            ?: intent.getStringExtra(EXTRA_MSG)?.let { AttendanceLog.Result(intent.getBooleanExtra(EXTRA_OK, true), it) }
             ?: when (intent.action) {
                 InOutWidget.ACTION_IN -> AttendanceLog.clockIn(this)
                 InOutWidget.ACTION_OUT -> AttendanceLog.clockOut(this)
@@ -77,5 +79,7 @@ class FeedbackActivity : Activity() {
 
     companion object {
         private const val KEY_MSG = "msg"
+        const val EXTRA_MSG = "extra_msg"
+        const val EXTRA_OK = "extra_ok"
     }
 }

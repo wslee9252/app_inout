@@ -15,7 +15,6 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.TextView
-import android.widget.Toast
 import java.util.Calendar
 
 class MainActivity : Activity() {
@@ -39,7 +38,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_edit_out).setOnClickListener {
             val target = AttendanceLog.clockOutEditTarget(this)
             if (target == null) {
-                Toast.makeText(this, "수정할 퇴근 기록이 없습니다.", Toast.LENGTH_SHORT).show()
+                showMessage("수정할 퇴근 기록이 없습니다.")
                 return@setOnClickListener
             }
             pickTime(target.first, target.second) { h, m -> AttendanceLog.editClockOut(this, h, m) }
@@ -48,7 +47,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_delete_in).setOnClickListener {
             val target = AttendanceLog.lastOpenClockIn(this)
             if (target == null) {
-                Toast.makeText(this, "삭제할 출근 기록이 없습니다.\n(퇴근까지 기록된 출근은 삭제할 수 없습니다)", Toast.LENGTH_LONG).show()
+                showMessage("삭제할 출근 기록이 없습니다.\n(퇴근까지 기록된 출근은 삭제할 수 없습니다)")
                 return@setOnClickListener
             }
             val time = String.format("%02d:%02d", target.second / 60, target.second % 60)
@@ -57,7 +56,7 @@ class MainActivity : Activity() {
                 .setMessage("${target.first}\n출근 : $time\n\n이 출근 기록을 삭제할까요?")
                 .setPositiveButton("삭제") { _, _ ->
                     val r = AttendanceLog.deleteLastClockIn(this)
-                    Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    showResult(r)
                     refresh()
                 }
                 .setNegativeButton("취소", null)
@@ -71,7 +70,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_share).setOnClickListener {
             val content = AttendanceLog.read(this)
             if (content.isBlank()) {
-                Toast.makeText(this, "아직 기록이 없습니다.", Toast.LENGTH_SHORT).show()
+                showMessage("아직 기록이 없습니다.")
                 return@setOnClickListener
             }
             val send = Intent(Intent.ACTION_SEND).apply {
@@ -87,7 +86,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btn_open).setOnClickListener {
             val uri = AttendanceLog.findOwnFile(this)
             if (uri == null) {
-                Toast.makeText(this, "아직 기록 파일이 없습니다.", Toast.LENGTH_SHORT).show()
+                showMessage("아직 기록 파일이 없습니다.")
                 return@setOnClickListener
             }
             val view = Intent(Intent.ACTION_VIEW).apply {
@@ -97,15 +96,29 @@ class MainActivity : Activity() {
             try {
                 startActivity(view)
             } catch (e: Exception) {
-                Toast.makeText(this, "파일을 열 앱이 없습니다.", Toast.LENGTH_SHORT).show()
+                showMessage("파일을 열 앱이 없습니다.")
             }
         }
+    }
+
+    private fun showMessage(msg: String) {
+        if (isFinishing) return
+        AlertDialog.Builder(this).setMessage(msg).setPositiveButton("확인", null).show()
+    }
+
+    private fun showResult(r: AttendanceLog.Result) {
+        if (isFinishing) return
+        AlertDialog.Builder(this)
+            .setTitle(if (r.ok) "✅ 완료" else "알림")
+            .setMessage(r.message)
+            .setPositiveButton("확인", null)
+            .show()
     }
 
     private fun pickTime(title: String, initMin: Int, action: (Int, Int) -> AttendanceLog.Result) {
         val dlg = TimePickerDialog(this, { _, h, m ->
             val r = action(h, m)
-            Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+            showResult(r)
             refresh()
         }, initMin / 60, initMin % 60, true)
         dlg.setTitle(title)
@@ -118,7 +131,7 @@ class MainActivity : Activity() {
                 .setMessage("오늘(${AttendanceLog.todayLabel()})을\n${label}로 기록할까요?")
                 .setPositiveButton("기록") { _, _ ->
                     val r = AttendanceLog.markLeave(this, label)
-                    Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    showResult(r)
                     refresh()
                 }
                 .setNegativeButton("취소", null)
@@ -136,7 +149,7 @@ class MainActivity : Activity() {
         }
         val data = AttendanceLog.lastDays(this, 6)
         if (data == null) {
-            Toast.makeText(this, "보낼 기록이 없습니다.", Toast.LENGTH_SHORT).show()
+            showMessage("보낼 기록이 없습니다.")
             return
         }
         val (body, start, end) = data
@@ -198,10 +211,10 @@ class MainActivity : Activity() {
                 val s = MailSender.Settings(from.text.toString(), pw.text.toString(), to.text.toString())
                 MailSender.save(this, s)
                 if (MailSender.load(this).complete) {
-                    Toast.makeText(this, "메일 설정을 저장했습니다.", Toast.LENGTH_SHORT).show()
+                    showMessage("메일 설정을 저장했습니다.")
                     onSaved?.invoke()
                 } else {
-                    Toast.makeText(this, "세 항목을 모두 입력해 주세요.", Toast.LENGTH_LONG).show()
+                    showMessage("세 항목을 모두 입력해 주세요.")
                 }
             }
             .setNegativeButton("취소", null)
